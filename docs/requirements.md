@@ -106,8 +106,10 @@ duration.
 *Asserted by* `test_a_quote_the_transcriber_split_into_two_words_is_found`.
 
 **13f.** A break ends where its own last words end, never after the last cue the model
-named, however far the model counted; without its last words it is left in.
-*Asserted by* `test_a_break_named_one_cue_too_far_ends_with_its_last_words` and
+named, however far the model counted, even when the quote's first words are not the
+ones spoken; without its last words it is left in.
+*Asserted by* `test_a_break_named_one_cue_too_far_ends_with_its_last_words`,
+`test_a_break_whose_quoted_end_opens_on_a_word_nobody_said_ends_with_its_last_words` and
 `test_a_break_whose_last_words_are_not_in_it_is_left_in`.
 
 **13g.** Only audio frames are sent to the transcriber, never the bytes a splice left

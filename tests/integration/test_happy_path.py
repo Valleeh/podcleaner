@@ -277,6 +277,23 @@ def test_a_break_named_one_cue_too_far_ends_with_its_last_words(
         decode_seconds(episode.mp3) - shorter_by([brk]), abs=1.0)
 
 
+def test_a_break_whose_quoted_end_opens_on_a_word_nobody_said_ends_with_its_last_words(
+        outside, tmp_path, episode, published):
+    """A quoted end with a wrong first word still ends the cut on the break's last words.
+
+    Whisper, told the show is English, heard a German spot's close as German in its word
+    timings and half translated in its segment text, and the model quoted the segment:
+    "under Documents." where the words say "unter Documents.". Three breaks of one
+    episode were refused for that one word and left in.
+    """
+    brk = episode.breaks[1]
+    said = brk.last_words.split()
+    outside.serves("/chat/completions", "application/json", model_reply(
+        [{**brk.as_segment(), "last_words": " ".join(["under", *said[1:]])}]))
+    assert played_seconds(outside, tmp_path, published) == pytest.approx(
+        decode_seconds(episode.mp3) - shorter_by([brk]), abs=1.0)
+
+
 def test_a_spot_played_twice_is_cut_from_its_first_playing(
         outside, tmp_path, episode, published):
     """Named from the cue it opens, a spot played twice is cut from its first word.
