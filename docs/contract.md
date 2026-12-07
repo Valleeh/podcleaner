@@ -27,7 +27,7 @@ Everything is an environment variable, read at use, no configuration file. `inte
 | `PODCLEANER_TRANSCRIBE_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-shaped; `/audio/transcriptions` is appended |
 | `PODCLEANER_LLM_API_KEY` | empty | bearer token for **both** of the above |
 | `PODCLEANER_LLM_SPEC` | `qwen/qwen3.7-flash` | which model or models classify |
-| `PODCLEANER_TRANSCRIBE_MAX_BYTES` | `25165824` (24 MiB) | largest body sent to the transcriber |
+| `PODCLEANER_TRANSCRIBE_MAX_BYTES` | `16777216` (16 MiB) | largest body sent to the transcriber |
 | `PODCLEANER_PARENT_PID` | unset | if set, halt when `/proc/<pid>` disappears — how `./run serve` dies with its `docker run` |
 
 `./run serve` reads the token out of `.secret.json` under `openrouter-token` when the
@@ -178,9 +178,9 @@ It is split on whole MP3 frame boundaries into pieces of at most
 are shifted by the piece's start time and **renumbered continuously from 1 across all
 pieces**. The renumbering is load-bearing: a break is placed by looking its cues up by
 number. No overlap is added between pieces: a garbled word at a boundary can only make a
-quote unfindable, which leaves an ad in. 24 MiB against the endpoint's 25: the multipart
-wrapper goes up too, and a request refused for being a few hundred bytes over costs the
-whole episode. A piece is its frames concatenated and nothing else: the bytes a splice
+quote unfindable, which leaves an ad in. 16 MiB against the endpoint's 25: one of the
+providers the endpoint routes to refuses a 24 MiB piece (413), and a refused piece costs
+the whole episode. A piece is its frames concatenated and nothing else: the bytes a splice
 leaves between two frames stay behind, because sent along they stop the transcriber at
 the splice.
 

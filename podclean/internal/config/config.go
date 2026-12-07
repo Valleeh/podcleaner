@@ -48,13 +48,16 @@ func LLMSpec() string {
 
 // TranscribeMaxBytes is the largest piece of audio put into one transcription request.
 //
-// 24 MiB against the endpoint's 25: the multipart wrapper and the form fields go up too,
-// and a request refused for being a few hundred bytes over costs the whole episode.
+// 16 MiB, though the endpoint takes 25. It routes each request to one of several
+// providers, and one of them refuses less than that: a 24 MiB piece of a 96 kbps episode
+// (35 minutes) came back 413 "Audio exceeds the size limit" in two requests of four and
+// cost Lage der Nation 505 its cut; 16 MiB went through five of five. A refused piece
+// costs the whole episode, and more pieces cost nothing, since the price is per hour.
 func TranscribeMaxBytes() int {
 	if n, err := strconv.Atoi(os.Getenv("PODCLEANER_TRANSCRIBE_MAX_BYTES")); err == nil && n > 0 {
 		return n
 	}
-	return 25165824
+	return 16 << 20
 }
 
 // ParentPID, when set, is a process this server dies with: `./run serve` is a `docker run`
