@@ -266,11 +266,27 @@ func ending(t *transcript.Transcript, s classify.Segment, last transcript.Cue) (
 		c, _ := t.Cue(i)
 		named = append(named, c)
 	}
-	for len(strings.Join(tokens, "")) >= endLetters {
-		if at, ok := lastEnd(named, tokens); ok {
+	for shorter := tokens; len(strings.Join(shorter, "")) >= endLetters; shorter = shorter[:len(shorter)-1] {
+		if at, ok := lastEnd(named, shorter); ok {
 			return at, nil
 		}
-		tokens = tokens[:len(tokens)-1]
+	}
+	// Then from the front: the quote's own last word kept, its first ones dropped. Whisper,
+	// told the show is English, gives a German spot's words in German and its segment text
+	// half translated, and the model quotes the text -- "under Documents." over the words
+	// "unter Documents." The end stays on the last quoted word, in the cues named.
+	for tail := tokens[min(1, len(tokens)):]; len(tail) > 0; tail = tail[1:] {
+		letters := len(strings.Join(tail, ""))
+		if letters >= confirmLetters {
+			if at, ok := lastEnd([]transcript.Cue{last}, tail); ok {
+				return at, nil
+			}
+		}
+		if letters >= endLetters {
+			if at, ok := lastEnd(named, tail); ok {
+				return at, nil
+			}
+		}
 	}
 	return 0, errNotFound
 }
