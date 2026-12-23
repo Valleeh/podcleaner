@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 PY=.venv/bin/python
-IMAGE=podclean
+IMAGE="${PODCLEAN_IMAGE:-podclean}"   # another tag, to try a build next to a live server
 
 guard() {  # refuse to run if anything under var/ ever reaches the index
   if git status --porcelain 2>/dev/null | grep -q '^[MARC]. *var/'; then

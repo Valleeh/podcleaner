@@ -19,6 +19,7 @@ import (
 
 	"podclean/internal/feed"
 	"podclean/internal/outside"
+	"podclean/internal/source"
 	"podclean/internal/store"
 )
 
@@ -29,6 +30,7 @@ var ErrUnknown = errors.New("unknown episode")
 // audio, its two sidecars. It decides when the pipeline runs and keeps what it made.
 type Orchestrator struct {
 	Store    store.Store
+	Sources  source.Sources
 	Outside  *outside.Client
 	Spec     string
 	MaxBytes int
@@ -45,7 +47,7 @@ type Orchestrator struct {
 // only thing that makes its episodes playable: an episode is addressable because a feed
 // this server fetched named it, never because somebody asked for it.
 func (o *Orchestrator) Feed(url string) ([]byte, error) {
-	document, err := o.Outside.Feed(url)
+	document, err := o.Sources.For(url).Feed(url)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +79,7 @@ func (o *Orchestrator) Transcript(feed, guid string) ([]byte, bool) {
 // is asked for. The connection is held until the audio is whole: there is no state in
 // which a listener receives half an episode.
 func (o *Orchestrator) Play(feed, guid string) (Audio, error) {
-	source, ok := o.Store.Source(feed, guid)
+	e, ok := o.Store.Source(feed, guid)
 	if !ok {
 		return Audio{}, ErrUnknown
 	}
@@ -93,21 +95,21 @@ func (o *Orchestrator) Play(feed, guid string) (Audio, error) {
 	if audio, ok := o.published(feed, guid); ok {
 		return audio, nil
 	}
-	return o.save(feed, guid, o.pipeline(source))
+	return o.save(feed, guid, o.pipeline(e))
 }
 
 // Existing is the episode for a caller that must never start paid work: the produced
 // audio when a listener's play has already made it, otherwise the publisher's own address
 // to be sent to instead.
 func (o *Orchestrator) Existing(feed, guid string) (audio Audio, origin string, err error) {
-	source, ok := o.Store.Source(feed, guid)
+	e, ok := o.Store.Source(feed, guid)
 	if !ok {
 		return Audio{}, "", ErrUnknown
 	}
 	if audio, ok := o.published(feed, guid); ok {
 		return audio, "", nil
 	}
-	return Audio{}, source.URL, nil
+	return Audio{}, o.Sources.For(e.Feed).Origin(e), nil
 }
 
 func (o *Orchestrator) published(feed, guid string) (Audio, bool) {
