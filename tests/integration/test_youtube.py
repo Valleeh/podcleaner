@@ -91,7 +91,9 @@ def youtube(outside, tmp_path, episode):
         "id": "@TorstenHeinrich", "channel": "Torsten Heinrich", "channel_id": CHANNEL,
         "title": "Torsten Heinrich", "description": "Panama & mehr",
         "thumbnails": [{"id": "0", "width": 1060, "height": 175, "url": "https://yt3/banner"},
-                       {"id": "7", "width": 900, "height": 900, "url": "https://yt3/avatar"}]}))
+                       {"id": "7", "width": 900, "height": 900, "url": "https://yt3/avatar"}],
+        "entries": [{"id": VIDEO, "title": "Collecting & Saving", "timestamp": 1796774400,
+                     "thumbnails": [{"url": "https://yt3/still"}]}]}))
     each = episode.seconds / SHEETS
     (store / "info.json").write_text(json.dumps({
         "id": VIDEO, "language": "de-DE", "chapters": None, "formats": [
@@ -188,3 +190,26 @@ def test_a_crawler_starts_nothing_for_a_video_either(outside, tmp_path, youtube)
                               headers={"User-Agent": "Overcast Transcription Service"})
     assert answer.status_code == 404
     assert outside.counts() == before
+
+
+def test_a_channel_can_be_subscribed_to_while_youtubes_feed_fails(outside, tmp_path, youtube):
+    """On 2026-12-23 it answered four requests in five with a 503, and a podcatcher that is
+    refused once does not subscribe.  yt-dlp lists the videos too, under translated titles
+    and with the day only, so what the feed has said about a video is not unsaid by it."""
+    def listed() -> str:
+        rss = requests.get(f"{podclean}/rss", params={"feed": FEED})
+        assert rss.status_code == 200, rss.text
+        assert VIDEO in rss.text
+        return rss.text
+
+    with podclean_server(outside, tmp_path, **youtube) as podclean:
+        outside.fails("/feeds/videos.xml")
+        first = listed()
+        assert "<title>Collecting &amp; Saving</title>" in first
+        assert "<pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>" in first
+
+        outside.serves("/feeds/videos.xml", "text/xml", ATOM)
+        assert "<title>Sammeln &amp; Sparen</title>" in listed()
+
+        outside.fails("/feeds/videos.xml")
+        assert "<title>Sammeln &amp; Sparen</title>" in listed()

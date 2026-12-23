@@ -266,6 +266,10 @@ each with a picture from its own stretch of the video where one is worth showing
 *Asserted by* `test_a_channel_is_a_podcast_with_its_sponsors_cut_and_a_picture_per_chapter` and
 `test_a_video_without_advertising_still_carries_its_chapters`.
 
+**49.** YouTube's own feed failing does not cost a listener the podcast: its videos are still
+listed, and one already listed keeps its name and date.
+*Asserted by* `test_a_channel_can_be_subscribed_to_while_youtubes_feed_fails`.
+
 **48.** No failure to find a picture costs a listener the episode.
 *Asserted by* `test_a_video_without_advertising_still_carries_its_chapters`.
 

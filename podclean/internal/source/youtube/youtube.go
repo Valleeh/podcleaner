@@ -26,6 +26,9 @@ type YouTube struct {
 	// its picture. A podcatcher asks for a feed all day long and none of that changes, so
 	// it is asked once in a server's life, and a refresh is one small request to Site.
 	known sync.Map
+
+	// items is what is known of each video a list has named (see newest).
+	items sync.Map
 }
 
 var hosts = map[string]bool{"youtube.com": true, "www.youtube.com": true, "m.youtube.com": true}

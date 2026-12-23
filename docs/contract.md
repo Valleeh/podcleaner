@@ -74,7 +74,9 @@ or any failure, is silently no hint — a courtesy, never a dependency.
 * `GET $PODCLEANER_YOUTUBE_URL/feeds/videos.xml?playlist_id=<it>` on every refresh: fifteen
   videos, original titles (yt-dlp's come back translated). An RSS document is written from it,
   enclosure the watch page, guid the video id, and goes through the same link rewriting as a
-  publisher's.
+  publisher's. Asked up to five times, 0.3 s apart; then `yt-dlp -J --flat-playlist -I 1:15` with
+  `youtubetab:approximate_date` on `/playlist?list=<it>` lists them, and what the feed said
+  earlier about a video goes before what yt-dlp says.
 * `yt-dlp -f "ba[ext=m4a]/ba" --write-info-json <watch page>` on first play, a second time if it
   fails: YouTube answers one in some dozen with a 403. Then `ffmpeg` to MP3, 44.1 kHz stereo,
   128 kbps, no bit reservoir, no Xing frame, no tag. The language is the audio track's own.
