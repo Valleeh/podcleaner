@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"log"
 	"net/url"
 	"strings"
 	"text/template"
@@ -14,20 +15,68 @@ import (
 )
 
 const (
-	feedTimeout   = 60 * time.Second
+	feedTimeout   = 10 * time.Second
+	feedTries     = 5
+	feedPause     = 300 * time.Millisecond
 	lookupTimeout = 2 * time.Minute
 )
 
 // A list is a channel or a playlist: which of YouTube's feeds it is, and how it looks.
 type list struct{ ID, Title, Link, Picture, About string }
 
-// Feed is the list's newest videos as an RSS document. YouTube's feed names fifteen, which
-// is what this one has.
+// An item is one video as a list names it.
+type item struct {
+	ID, Title, About, Picture string
+	Published                 time.Time
+}
+
+// Feed is the list's newest videos as an RSS document.
 func (y *YouTube) Feed(address string) ([]byte, error) {
 	l, err := y.lookup(address)
 	if err != nil {
 		return nil, err
 	}
+	videos, err := y.newest(l)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	err = document.Execute(&out, map[string]any{"List": l, "Videos": videos})
+	return out.Bytes(), err
+}
+
+// newest is the list's fifteen newest videos: from YouTube's feed, which has the original
+// titles and the minute, and from yt-dlp when that fails, which has translated titles and
+// the day.
+//
+// The feed is asked a few times because its failures are single ones: on 2026-12-23 it
+// answered four requests in five with a 503, whichever list was asked for, while yt-dlp
+// listed the same videos every time. What was said about a video first stays, unless the
+// feed says it better, so an episode does not change its name with YouTube's mood.
+func (y *YouTube) newest(l list) ([]item, error) {
+	videos, err := y.fromFeed(l)
+	for try := 1; err != nil && try < feedTries; try++ {
+		time.Sleep(feedPause)
+		videos, err = y.fromFeed(l)
+	}
+	if err == nil {
+		for _, v := range videos {
+			y.items.Store(v.ID, v)
+		}
+		return videos, nil
+	}
+	log.Printf("%s: listed by yt-dlp instead: %v", l.Link, err)
+	if videos, err = y.fromDownloader(l); err != nil {
+		return nil, err
+	}
+	for i, v := range videos {
+		said, _ := y.items.LoadOrStore(v.ID, v)
+		videos[i] = said.(item)
+	}
+	return videos, nil
+}
+
+func (y *YouTube) fromFeed(l list) ([]item, error) {
 	raw, err := outside.Get(y.Site+"/feeds/videos.xml?playlist_id="+url.QueryEscape(l.ID), feedTimeout, nil)
 	if err != nil {
 		return nil, err
@@ -46,11 +95,41 @@ func (y *YouTube) Feed(address string) ([]byte, error) {
 		} `xml:"entry"`
 	}
 	if err := xml.Unmarshal(raw, &atom); err != nil {
-		return nil, fmt.Errorf("%s: YouTube's feed cannot be read: %v", address, err)
+		return nil, fmt.Errorf("%s: YouTube's feed cannot be read: %v", l.Link, err)
 	}
-	var out bytes.Buffer
-	err = document.Execute(&out, map[string]any{"List": l, "Videos": atom.Entries})
-	return out.Bytes(), err
+	var videos []item
+	for _, e := range atom.Entries {
+		videos = append(videos, item{e.ID, e.Title, e.Group.About, e.Group.Thumbnail.URL, e.Published})
+	}
+	return videos, nil
+}
+
+func (y *YouTube) fromDownloader(l list) ([]item, error) {
+	raw, err := run(lookupTimeout, "", y.Downloader, "-J", "--flat-playlist", "-I", "1:15", "--no-cache-dir",
+		"--extractor-args", "youtubetab:approximate_date", "--",
+		y.Site+"/playlist?list="+url.QueryEscape(l.ID))
+	if err != nil {
+		return nil, err
+	}
+	var said struct {
+		Entries []struct {
+			ID, Title  string
+			Timestamp  int64
+			Thumbnails []struct{ URL string }
+		}
+	}
+	if err := json.Unmarshal(raw, &said); err != nil {
+		return nil, fmt.Errorf("%s: yt-dlp's answer cannot be read: %v", l.Link, err)
+	}
+	var videos []item
+	for _, e := range said.Entries {
+		v := item{ID: e.ID, Title: e.Title, Published: time.Unix(e.Timestamp, 0)}
+		if n := len(e.Thumbnails); n > 0 {
+			v.Picture = e.Thumbnails[n-1].URL // the largest
+		}
+		videos = append(videos, v)
+	}
+	return videos, nil
 }
 
 // lookup is the list behind an address, by way of yt-dlp, which knows every form a
@@ -133,8 +212,8 @@ var document = template.Must(template.New("feed").Funcs(template.FuncMap{
 <guid isPermaLink="false">{{x .ID}}</guid>
 <link>https://www.youtube.com/watch?v={{x .ID}}</link>
 <pubDate>{{date .Published}}</pubDate>
-<description>{{x .Group.About}}</description>
-<itunes:image href="{{x .Group.Thumbnail.URL}}"/>
+<description>{{x .About}}</description>
+<itunes:image href="{{x .Picture}}"/>
 <enclosure url="https://www.youtube.com/watch?v={{x .ID}}" length="0" type="audio/mpeg"/>
 </item>
 {{end}}</channel>
