@@ -8,6 +8,7 @@
 package source
 
 import (
+	"podclean/internal/picture"
 	"podclean/internal/store"
 	"podclean/internal/timeline"
 )
@@ -31,6 +32,7 @@ type Recording struct {
 	Audio    []byte             // MP3
 	Language string             // what is spoken, as two letters, or "" when nobody says
 	Chapters []timeline.Chapter // the origin's own marks, a hint and never an answer
+	Album    picture.Album      // the pictures it has for its chapters, or nil
 }
 
 // Sources are asked in order; the last one has to read everything.

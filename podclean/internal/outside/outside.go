@@ -10,6 +10,7 @@ package outside
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -135,9 +136,29 @@ func (c *Client) Transcribe(audio []byte, model, language string) ([]byte, error
 
 // Complete asks one model one question and returns what it said.
 func (c *Client) Complete(model, system, user string) (string, error) {
+	return c.ask(model, system, user)
+}
+
+// A Part is one piece of a question that is not only words.
+type Part map[string]any
+
+func Text(s string) Part { return Part{"type": "text", "text": s} }
+
+func Image(mime string, data []byte) Part {
+	return Part{"type": "image_url", "image_url": map[string]string{
+		"url": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)}}
+}
+
+// Look asks one model about pictures and returns what it said.
+func (c *Client) Look(model, system string, shown []Part) (string, error) {
+	return c.ask(model, system, shown)
+}
+
+// ask sends one question; user is a string or a list of Parts.
+func (c *Client) ask(model, system string, user any) (string, error) {
 	request, err := json.Marshal(map[string]any{
 		"model": model,
-		"messages": []map[string]string{
+		"messages": []map[string]any{
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},

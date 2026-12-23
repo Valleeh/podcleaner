@@ -45,7 +45,8 @@ func (Publisher) Fetch(e store.Source) (source.Recording, error) {
 	if err != nil {
 		return source.Recording{}, err
 	}
-	return source.Recording{Audio: audio, Language: e.Language, Chapters: chapters(e.ChaptersURL)}, nil
+	return source.Recording{Audio: audio, Language: e.Language, 
+		Chapters: chapters(e.ChaptersURL), Album: album(mp3.Pictures(audio))}, nil
 }
 
 // leastMaster is how small a plain client's copy may be next to the podcatcher's and

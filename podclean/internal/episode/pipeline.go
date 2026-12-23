@@ -7,6 +7,7 @@ import (
 
 	"podclean/internal/classify"
 	"podclean/internal/mp3"
+	"podclean/internal/picture"
 	"podclean/internal/plan"
 	"podclean/internal/source"
 	"podclean/internal/store"
@@ -49,6 +50,10 @@ func (o *Orchestrator) pipeline(e store.Source) (r result) {
 		return r
 	}
 	r.plan = plan.Build(r.text, r.reply.Segments, r.file.Seconds())
+	r.chapters = plan.Chapters(r.text, r.reply.Chapters)
+	if r.plan.State == "cut" {
+		r.chapters = picture.Illustrate(r.chapters, r.file.Seconds(), r.plan.Timeline(), recording.Album, o.Outside)
+	}
 	r.served, r.chapters, r.vtt = render(r)
 	return r
 }
@@ -130,7 +135,7 @@ func render(r result) (audio []byte, chapters []timeline.Chapter, vtt string) {
 	line := r.plan.Timeline()
 	cue := r.file.Cue()
 	line.Cue = cue.Seconds()
-	chapters = line.Chapters(plan.Chapters(r.text, r.reply.Chapters))
+	chapters = line.Chapters(r.chapters)
 	audio = r.raw
 	if r.plan.State == "cut" {
 		if cue.Seconds() == 0 {
