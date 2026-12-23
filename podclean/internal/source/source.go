@@ -27,12 +27,15 @@ type Source interface {
 	Origin(e store.Source) string
 }
 
-// A Recording is one episode as its source hands it over.
+// A Recording is one episode as its source hands it over. Everything but the audio is a
+// hint or an extra: a source leaves out what it does not know.
 type Recording struct {
-	Audio    []byte             // MP3
-	Language string             // what is spoken, as two letters, or "" when nobody says
-	Chapters []timeline.Chapter // the origin's own marks, a hint and never an answer
-	Album    picture.Album      // the pictures it has for its chapters, or nil
+	Audio     []byte             // MP3
+	Made      bool               // encoded here, so there is no publisher's file to leave as it was
+	Language  string             // what is spoken, as two letters
+	Chapters  []timeline.Chapter // the origin's own marks
+	Sponsored []timeline.Span    // what others who heard it say is advertising
+	Album     picture.Album      // the pictures it has for its chapters
 }
 
 // Sources are asked in order; the last one has to read everything.

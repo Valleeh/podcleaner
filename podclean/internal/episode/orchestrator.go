@@ -26,6 +26,10 @@ import (
 // ErrUnknown is a (feed, episode) pair no feed fetched by this server has ever named.
 var ErrUnknown = errors.New("unknown episode")
 
+// ErrNotProduced is an episode that exists nowhere yet, asked for by a caller that must
+// not have it made.
+var ErrNotProduced = errors.New("not produced yet")
+
 // An Orchestrator is everything the webserver asks for: a feed rewritten, an episode's
 // audio, its two sidecars. It decides when the pipeline runs and keeps what it made.
 type Orchestrator struct {
@@ -100,7 +104,7 @@ func (o *Orchestrator) Play(feed, guid string) (Audio, error) {
 
 // Existing is the episode for a caller that must never start paid work: the produced
 // audio when a listener's play has already made it, otherwise the publisher's own address
-// to be sent to instead.
+// to be sent to instead -- or ErrNotProduced where there is no such address.
 func (o *Orchestrator) Existing(feed, guid string) (audio Audio, origin string, err error) {
 	e, ok := o.Store.Source(feed, guid)
 	if !ok {
@@ -109,7 +113,10 @@ func (o *Orchestrator) Existing(feed, guid string) (audio Audio, origin string, 
 	if audio, ok := o.published(feed, guid); ok {
 		return audio, "", nil
 	}
-	return Audio{}, o.Sources.For(e.Feed).Origin(e), nil
+	if origin = o.Sources.For(e.Feed).Origin(e); origin == "" {
+		return Audio{}, "", ErrNotProduced
+	}
+	return Audio{}, origin, nil
 }
 
 func (o *Orchestrator) published(feed, guid string) (Audio, bool) {

@@ -16,6 +16,7 @@ import (
 	"podclean/internal/outside"
 	"podclean/internal/source"
 	"podclean/internal/source/publisher"
+	"podclean/internal/source/youtube"
 	"podclean/internal/store"
 	"podclean/internal/web"
 )
@@ -29,8 +30,15 @@ func main() {
 		log.Fatalf("cannot use %s as the store: %v", files.Root, err)
 	}
 	server := &web.Server{Episodes: &episode.Orchestrator{
-		Store:   files,
-		Sources: source.Sources{publisher.Publisher{}},
+		Store: files,
+		Sources: source.Sources{
+			&youtube.YouTube{
+				Site:         config.YouTubeURL(),
+				SponsorBlock: config.SponsorBlockURL(),
+				Downloader:   config.Downloader(),
+			},
+			publisher.Publisher{},
+		},
 		Outside: &outside.Client{
 			TranscribeBaseURL: config.TranscribeBaseURL(),
 			LLMBaseURL:        config.LLMBaseURL(),

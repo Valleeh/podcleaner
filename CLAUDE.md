@@ -22,6 +22,8 @@ and the suite alone, without reading the Elixir it replaced.
 ## Where things are
 
     podclean/         the server, Go, one package per thing it does
+                      internal/source is where episodes come from: a new kind of place is a
+                      package there and a line in main, and nothing after it changes
     tests/            the suite, Python, which knows the server only over HTTP
     tools/            verify and health, which measure the deployed thing from outside,
                       and eval, which measures a change before it is deployed
@@ -29,7 +31,8 @@ and the suite alone, without reading the Elixir it replaced.
 The server was Python, then Elixir, and is Go since 2026-09-18; the suite did not change
 across either move, which is the evidence that it really is black-box. Two consequences
 worth knowing before you go looking for them: the cut is MP3 frames left out rather than
-an ffmpeg re-encode, so nothing in the server shells out; and the store key changed with
+an ffmpeg re-encode, so nothing on the way of a podcast shells out (a YouTube video does:
+yt-dlp and ffmpeg, both only in `internal/source/youtube`); and the store key changed with
 the Elixir, so episodes produced before 2026-09-13 are not found and are simply produced
 again on first play. Go inherited that key unchanged, so nothing moved on 2026-09-18.
 
@@ -98,7 +101,7 @@ There is no `ffmpeg`, `ffprobe` or `python` on `PATH`; ffmpeg runs only inside t
 `podclean-ffmpeg:ci` Docker image (on this host a second tag of the legacy
 `whisper-cpp:local`, which is the Debian 12 ffmpeg CI builds). The **suite** runs
 it, to build the episode it plays and to measure what came back; `PODCLEAN_TEST_FFMPEG_IMAGE`
-points it elsewhere. The server does not: it cuts by leaving whole MP3 frames out, in
+points it elsewhere. The server's own image has an ffmpeg for YouTube videos alone: it cuts by leaving whole MP3 frames out, in
 process, and puts in the tone that marks each cut from frames it embeds. Those were
 made once with the same image by `podclean/internal/mp3/cue/make.sh`, run by hand. One heavy job at a time; three background jobs were already killed here for
 memory.

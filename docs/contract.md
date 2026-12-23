@@ -28,6 +28,9 @@ Everything is an environment variable, read at use, no configuration file. `inte
 | `PODCLEANER_LLM_API_KEY` | empty | bearer token for **both** of the above |
 | `PODCLEANER_LLM_SPEC` | `qwen/qwen3.7-flash` | which model or models classify |
 | `PODCLEANER_TRANSCRIBE_MAX_BYTES` | `16777216` (16 MiB) | largest body sent to the transcriber |
+| `PODCLEANER_YOUTUBE_URL` | `https://www.youtube.com` | where YouTube's feeds are read |
+| `PODCLEANER_SPONSORBLOCK_URL` | `https://sponsor.ajay.app` | `/api/skipSegments/<hash prefix>` is appended |
+| `PODCLEANER_YTDLP` | `yt-dlp` | the program that looks up a channel and downloads a video |
 | `PODCLEANER_PARENT_PID` | unset | if set, halt when `/proc/<pid>` disappears — how `./run serve` dies with its `docker run` |
 
 `./run serve` reads the token out of `.secret.json` under `openrouter-token` when the
@@ -35,7 +38,10 @@ environment has none.
 
 ## What it asks of other people
 
-`internal/outside`. Nothing retries: a second ask is a second bill. Only HTTP 200 is a
+`internal/outside` speaks HTTP and to the two paid endpoints; what is asked of the place an
+episode comes from is its source's business: `internal/source/publisher` for a podcast,
+`internal/source/youtube` for a YouTube address. Nothing paid retries: a second ask is a
+second bill. Only HTTP 200 is a
 success; anything else is a failure carrying `<url> answered <status>: ` and the first
 200 bytes of the body. From the publisher that is a 502 to the listener. From a paid
 endpoint, once the audio is in hand, it is a `failed` verdict with that text in `error`,
@@ -46,7 +52,7 @@ user-agent set) and `HEAD` it with `user-agent: AntennaPod/3.6.0`, 600 s, body n
 decoded. Publishers who stitch advertising in serve the ad-free master to plain clients
 and the stitched copy to podcatchers, reusing the master's frames byte for byte. The plain
 copy is used when it parses as audio, is no larger than the `Content-Length` the `HEAD`
-answered, and at least 0.8 of it (`episode.leastMaster`: a smaller copy is a trailer or a
+answered, and at least 0.8 of it (`publisher.leastMaster`: a smaller copy is a trailer or a
 preview, not the episode without its spots). Otherwise — no length, a failed fetch, not
 audio, out of that band — the episode is fetched again with `user-agent:
 AntennaPod/3.6.0`, which is what was fetched before 2026-10-10. `./run verify` re-fetches
@@ -58,6 +64,34 @@ is the same for every client.
 **The publisher's chapter marks**, where the feed named any: `GET`, default headers,
 expecting `{"chapters": [{"startTime": <seconds>, "title": <string>}]}`. Anything else,
 or any failure, is silently no hint — a courtesy, never a dependency.
+
+**YouTube**, for a feed address on `youtube.com`, `www.` or `m.youtube.com`:
+
+* `yt-dlp -J --flat-playlist -I 1 <address>`, once per address and server life: the channel's
+  id, name and square picture. A channel is then read as the playlist `UULF` + its id without
+  `UC` (YouTube's own list of its ordinary videos), its `/streams` tab as `UULV` + the same, an
+  address with `list=` as that playlist.
+* `GET $PODCLEANER_YOUTUBE_URL/feeds/videos.xml?playlist_id=<it>` on every refresh: fifteen
+  videos, original titles (yt-dlp's come back translated). An RSS document is written from it,
+  enclosure the watch page, guid the video id, and goes through the same link rewriting as a
+  publisher's.
+* `yt-dlp -f "ba[ext=m4a]/ba" --write-info-json <watch page>` on first play, a second time if it
+  fails: YouTube answers one in some dozen with a 403. Then `ffmpeg` to MP3, 44.1 kHz stereo,
+  128 kbps, no bit reservoir, no Xing frame, no tag. The language is the audio track's own.
+* `GET $PODCLEANER_SPONSORBLOCK_URL/api/skipSegments/<first 4 hex characters of
+  sha256(video id)>?category=sponsor`: what viewers marked, handed to the model as a hint under
+  `Viewers marked these stretches as paid advertising.` Any failure is no hint.
+* The storyboard sheets a chapter's stills are on, and one frame per chosen picture, by
+  `ffmpeg -ss` on the video's address (at most 720 lines).
+
+**Chapter pictures.** `internal/picture`. A publisher's file has them in its ID3 tag (`CHAP`
+with an `APIC` inside; v2.3 or 2.4): the one shown for more than half of a chapter is
+carried over when the episode is cut. For a video, up to six stills from each chapter, none
+from a removed stretch, go to `qwen/qwen3.7-flash` in one `POST
+$PODCLEANER_LLM_BASE_URL/chat/completions` for the whole episode, shaped as below but with a
+list of `text` and `image_url` (data URI) parts as the user message; it answers
+`{"pictures": [{"chapter": int, "picture": int}]}`, both counted from 1, 0 for none. Any
+failure is an episode without pictures.
 
 **Transcription.** `POST $PODCLEANER_TRANSCRIBE_BASE_URL/audio/transcriptions`, bearer
 auth, 900 s, `multipart/form-data`:
@@ -263,7 +297,8 @@ whole was not believable), `failed` (a stage did not finish). Only `failed` is r
 
 ## The cut itself
 
-`internal/mp3`. Nothing is re-encoded and nothing is shelled out to.
+`internal/mp3`. Nothing is re-encoded and nothing is shelled out to. (A video was encoded
+once, by its source, before it got here.)
 
 * The file is walked as MPEG 1/2/2.5 Layer III frames, each `{offset, length, seconds}`.
   A sync word is only trusted when the frame it predicts is followed by another parsable
@@ -312,7 +347,7 @@ port that changes it silently breaks the one tool that can prove the one rule.
 | file | written | what it is |
 |---|---|---|
 | `source.json` | when a feed names the episode | `{"url": <publisher enclosure>, "feed": <feed url>, "chapters_url": <publisher's marks or null>, "language": <two letters, absent when the feed names none>}`. Its presence is what makes an episode playable: no `source.json`, 404, and nothing goes out. |
-| `audio.mp3` | first play | when cut: the ID3 chapter tag (only if there are marks), then the kept frames with the cue's frames before the first kept frame at or after each cut's start (see the cue, above) — the publisher's own tag, Xing/Info frame and any bytes between frames are gone. Otherwise the publisher's bytes exactly as fetched. |
+| `audio.mp3` | first play | when cut: the ID3 chapter tag (only if there are marks), then the kept frames with the cue's frames before the first kept frame at or after each cut's start (see the cue, above) — the publisher's own tag, Xing/Info frame and any bytes between frames are gone. Otherwise the publisher's bytes exactly as fetched. A video's audio always starts with the chapter tag. A chapter's `CHAP` frame holds its `TIT2` and, where it has a picture, an `APIC` of type 0 described as `Chapter Image`. |
 | `chapters.json` | first play | the marks on the served timeline |
 | `transcript.vtt` | first play | the transcript on the served timeline |
 | `heard.json` | first play, whenever the transcript was finished, first | the transcript the models and the cutter had, on the publisher's timeline: `{"duration_seconds", "cues": [{"cue", "start", "end", "text", "words": [{"start", "end", "text"}]}]}`, `cue` numbered as the model was shown it. For reading back what the model was asked about, and for labelling an episode for `./run eval`, without paying for it to be heard again. |

@@ -99,6 +99,9 @@ func (s *Server) podcast(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, episode.ErrUnknown):
 		text(w, r, http.StatusNotFound, unknownEpisode)
 		return
+	case errors.Is(err, episode.ErrNotProduced):
+		text(w, r, http.StatusNotFound, notProducedYet)
+		return
 	case err != nil:
 		text(w, r, http.StatusBadGateway, err.Error())
 		return

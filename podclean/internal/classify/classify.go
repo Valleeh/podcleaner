@@ -31,16 +31,21 @@ type Task struct {
 // costs $0.004.
 const readings = 2
 
-// Run reads the episode: what is advertising in it, and where its chapters are. publisher
-// is the publisher's own chapter marks, handed to the model as a hint.
+// Hints are what is known about an episode before anybody reads it.
+type Hints struct {
+	Chapters  []timeline.Chapter // the publisher's own marks
+	Sponsored []timeline.Span    // what others who heard it marked as advertising
+}
+
+// Run reads the episode: what is advertising in it, and where its chapters are.
 //
 // Every reading's segments are returned, each to be placed by its own quotes; the
 // chapters are the first reading's. A reading whose answer cannot be read is dropped, and
 // the episode fails only when none can be.
-func (t Task) Run(publisher []timeline.Chapter, rendered string) (Reply, error) {
+func (t Task) Run(known Hints, rendered string) (Reply, error) {
 	screens, verifier := models(t.Spec)
 
-	hint := publisherHint(publisher)
+	hint := join(publisherHint(known.Chapters), sponsoredHint(known.Sponsored))
 	if found := t.screen(screens, hint, rendered); found != "" {
 		hint = join(hint, found)
 	}
@@ -153,11 +158,29 @@ func publisherHint(marks []timeline.Chapter) string {
 	return strings.Join(lines, "\n")
 }
 
-// join puts a blank line between the hint and what follows it, and nothing at all when
-// there is no hint.
+// sponsoredHint is where others heard advertising. The model still has to find it in the
+// words, and quote it, before anything is cut.
+func sponsoredHint(marked []timeline.Span) string {
+	if len(marked) == 0 {
+		return ""
+	}
+	lines := []string{"Viewers marked these stretches as paid advertising. They are usually " +
+		"right about the place and may be some seconds off; check each against the transcript, " +
+		"report it with its own quotes if it is there, and look for others they missed:"}
+	for _, s := range marked {
+		lines = append(lines, fmt.Sprintf("%d:%02d to %d:%02d",
+			int(s.Start)/60, int(s.Start)%60, int(s.End)/60, int(s.End)%60))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// join puts a blank line between two parts, and nothing at all where one is missing.
 func join(hint, rest string) string {
 	if hint == "" {
 		return rest
+	}
+	if rest == "" {
+		return hint
 	}
 	return hint + "\n\n" + rest
 }

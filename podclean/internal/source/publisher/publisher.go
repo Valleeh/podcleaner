@@ -45,7 +45,7 @@ func (Publisher) Fetch(e store.Source) (source.Recording, error) {
 	if err != nil {
 		return source.Recording{}, err
 	}
-	return source.Recording{Audio: audio, Language: e.Language, 
+	return source.Recording{Audio: audio, Language: e.Language,
 		Chapters: chapters(e.ChaptersURL), Album: album(mp3.Pictures(audio))}, nil
 }
 

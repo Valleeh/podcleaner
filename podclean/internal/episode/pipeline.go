@@ -24,6 +24,7 @@ type result struct {
 	reply classify.Reply
 	plan  plan.Plan
 
+	tagged   bool               // the served audio carries this server's own chapter tag
 	served   []byte             // the audio the listener gets
 	chapters []timeline.Chapter // on the served timeline
 	vtt      string
@@ -51,7 +52,8 @@ func (o *Orchestrator) pipeline(e store.Source) (r result) {
 	}
 	r.plan = plan.Build(r.text, r.reply.Segments, r.file.Seconds())
 	r.chapters = plan.Chapters(r.text, r.reply.Chapters)
-	if r.plan.State == "cut" {
+	r.tagged = recording.Made || r.plan.State == "cut"
+	if r.tagged {
 		r.chapters = picture.Illustrate(r.chapters, r.file.Seconds(), r.plan.Timeline(), recording.Album, o.Outside)
 	}
 	r.served, r.chapters, r.vtt = render(r)
@@ -124,13 +126,14 @@ func (o *Orchestrator) hear(piece mp3.Piece, model, language string) (transcript
 // a hint where the feed named any.
 func (o *Orchestrator) findAds(recording source.Recording, text *transcript.Transcript) (classify.Reply, error) {
 	return classify.Task{Spec: o.Spec, Completer: o.Outside}.Run(
-		recording.Chapters, text.Render())
+		classify.Hints{Chapters: recording.Chapters, Sponsored: recording.Sponsored}, text.Render())
 }
 
 // render is what the listener gets from a decision: the audio, cut only when the plan
 // says cut and then with a tone where each cut is and the chapters written into it too,
 // and the chapter marks and transcript moved onto the served timeline. Clean and refused
-// serve the publisher's bytes as they came, with both sidecars.
+// serve the audio whole, with both sidecars -- and byte for byte where a publisher sent it;
+// audio that was made here gets its chapters written into it either way.
 func render(r result) (audio []byte, chapters []timeline.Chapter, vtt string) {
 	line := r.plan.Timeline()
 	cue := r.file.Cue()
@@ -141,7 +144,10 @@ func render(r result) (audio []byte, chapters []timeline.Chapter, vtt string) {
 		if cue.Seconds() == 0 {
 			log.Printf("no cue for an episode in format %+v: cut without one", r.file.Format())
 		}
-		audio = append(mp3.ChapterTag(chapters, line.Served(r.file.Seconds())), r.file.Cut(line, cue)...)
+		audio = r.file.Cut(line, cue)
+	}
+	if r.tagged {
+		audio = append(mp3.ChapterTag(chapters, line.Served(r.file.Seconds())), audio...)
 	}
 	return audio, chapters, r.text.VTT(line)
 }

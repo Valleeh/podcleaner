@@ -5,8 +5,9 @@
 # binary with no certificate store passes every test in this repository -- the suite is
 # all plain HTTP to localhost -- and then fails every handshake in production.
 #
-# Nothing else is installed. The server needs no ffmpeg: it removes advertising by
-# leaving whole MP3 frames out, in process, which is why it fits on a small host.
+# A podcast needs nothing else: advertising is removed by leaving whole MP3 frames out, in
+# process. The rest is for YouTube alone -- yt-dlp to download, deno for it to run
+# YouTube's player code with, and ffmpeg, because there is no MP3 there and no picture.
 #
 # The build stage runs on the builder's own platform and cross-compiles, so the arm64
 # image is made by a native Go toolchain rather than one running under emulation.
@@ -18,8 +19,18 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /podclean ./cmd/podclean
 
-FROM alpine:3.20
-RUN apk add --no-cache ca-certificates \
+FROM alpine:3.22
+
+# YouTube changes and yt-dlp follows: when every video starts to fail, this is the line to
+# move. Pinned, because an image has to be the same one tomorrow; checked against the sums
+# its release publishes.
+ARG YTDLP=2026.12.12
+RUN apk add --no-cache ca-certificates deno ffmpeg \
+ && case "$(apk --print-arch)" in aarch64) f=yt-dlp_musllinux_aarch64 ;; *) f=yt-dlp_musllinux ;; esac \
+ && cd /tmp && at="https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP" \
+ && wget -q "$at/$f" "$at/SHA2-256SUMS" \
+ && grep " $f\$" SHA2-256SUMS | sha256sum -c \
+ && install -m 755 "$f" /usr/local/bin/yt-dlp && rm "$f" SHA2-256SUMS \
  && adduser -D -u 1000 -h /var/lib/podclean podclean
 COPY --from=build /podclean /usr/local/bin/podclean
 
