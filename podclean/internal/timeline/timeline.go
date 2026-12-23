@@ -103,8 +103,15 @@ func (t Timeline) At(at float64) float64 {
 
 // A Chapter is one titled mark, on whichever timeline it was placed on.
 type Chapter struct {
-	At    float64
-	Title string
+	At      float64
+	Title   string
+	Picture *Picture // what a podcatcher shows while it plays, or nil
+}
+
+// A Picture is an image file, as it goes into the audio's tag.
+type Picture struct {
+	Type string // image/jpeg
+	Data []byte
 }
 
 // Chapters is the marks as they fall on the served audio: a mark whose audio was removed
@@ -120,7 +127,8 @@ func (t Timeline) Chapters(chapters []Chapter) []Chapter {
 		if t.Holds(c.At) {
 			continue
 		}
-		out = append(out, Chapter{At: t.At(c.At), Title: c.Title})
+		c.At = t.At(c.At)
+		out = append(out, c)
 	}
 	return out
 }

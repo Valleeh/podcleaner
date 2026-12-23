@@ -7,7 +7,9 @@ import (
 
 	"podclean/internal/classify"
 	"podclean/internal/mp3"
+	"podclean/internal/picture"
 	"podclean/internal/plan"
+	"podclean/internal/source"
 	"podclean/internal/store"
 	"podclean/internal/timeline"
 	"podclean/internal/transcript"
@@ -22,6 +24,7 @@ type result struct {
 	reply classify.Reply
 	plan  plan.Plan
 
+	tagged   bool               // the served audio carries this server's own chapter tag
 	served   []byte             // the audio the listener gets
 	chapters []timeline.Chapter // on the served timeline
 	vtt      string
@@ -31,50 +34,30 @@ type result struct {
 
 // pipeline runs the stages for one episode, in order, and stops at the first one that
 // ends it. It writes nothing; save does.
-func (o *Orchestrator) pipeline(source store.Source) (r result) {
-	if r.raw, r.err = o.fetch(source.URL); r.err != nil {
+func (o *Orchestrator) pipeline(e store.Source) (r result) {
+	recording, err := o.Sources.For(e.Feed).Fetch(e)
+	if err != nil {
+		r.err = err
 		return r
 	}
-	if r.file, r.err = checkAudio(source.URL, r.raw); r.err != nil {
+	r.raw = recording.Audio
+	if r.file, r.err = checkAudio(e.URL, r.raw); r.err != nil {
 		return r
 	}
-	if r.text, r.err = o.transcribe(r.file, source.Language); r.err != nil {
+	if r.text, r.err = o.transcribe(r.file, recording.Language); r.err != nil {
 		return r
 	}
-	if r.reply, r.err = o.findAds(source, r.text); r.err != nil {
+	if r.reply, r.err = o.findAds(recording, r.text); r.err != nil {
 		return r
 	}
 	r.plan = plan.Build(r.text, r.reply.Segments, r.file.Seconds())
+	r.chapters = plan.Chapters(r.text, r.reply.Chapters)
+	r.tagged = recording.Made || r.plan.State == "cut"
+	if r.tagged {
+		r.chapters = picture.Illustrate(r.chapters, r.file.Seconds(), r.plan.Timeline(), recording.Album, o.Outside)
+	}
 	r.served, r.chapters, r.vtt = render(r)
 	return r
-}
-
-// leastMaster is how small a plain client's copy may be next to the podcatcher's and
-// still be taken for the master. The same line plan draws at a fifth of an episode: no
-// real show is that much advertising, so a copy smaller still is something else -- a
-// trailer, a preview -- and would be served for good.
-const leastMaster = 0.8
-
-// fetch is the episode's audio: the publisher's master where it serves one, else the
-// copy a podcatcher gets.
-//
-// A publisher that stitches spots in for podcatchers serves its master to a plain client,
-// and the stitched copy reuses the master's frames byte for byte: one 3.8 h episode's
-// master was its stitched copy without exactly its three German spots, 114.8 s. What is
-// not fetched need not be found -- a spot in another language was the hardest thing
-// there was to find. A plain copy is taken only when it is audio, no larger than the
-// podcatcher's (by HEAD, without fetching it) and not much smaller; a publisher that
-// serves everyone the same bytes passes, and nothing changes for it.
-func (o *Orchestrator) fetch(url string) ([]byte, error) {
-	if master, err := o.Outside.Master(url); err == nil {
-		size, stitched := float64(len(master)), float64(o.Outside.AudioLength(url))
-		if stitched > 0 && size <= stitched && size >= leastMaster*stitched {
-			if _, err := mp3.Parse(master); err == nil {
-				return master, nil
-			}
-		}
-	}
-	return o.Outside.Audio(url)
 }
 
 // checkAudio is the question the cutter asks, asked first: do these bytes parse as MP3
@@ -141,26 +124,30 @@ func (o *Orchestrator) hear(piece mp3.Piece, model, language string) (transcript
 
 // findAds asks the models what is advertising, with the publisher's own chapter marks as
 // a hint where the feed named any.
-func (o *Orchestrator) findAds(source store.Source, text *transcript.Transcript) (classify.Reply, error) {
+func (o *Orchestrator) findAds(recording source.Recording, text *transcript.Transcript) (classify.Reply, error) {
 	return classify.Task{Spec: o.Spec, Completer: o.Outside}.Run(
-		o.Outside.PublisherChapters(source.ChaptersURL), text.Render())
+		classify.Hints{Chapters: recording.Chapters, Sponsored: recording.Sponsored}, text.Render())
 }
 
 // render is what the listener gets from a decision: the audio, cut only when the plan
 // says cut and then with a tone where each cut is and the chapters written into it too,
 // and the chapter marks and transcript moved onto the served timeline. Clean and refused
-// serve the publisher's bytes as they came, with both sidecars.
+// serve the audio whole, with both sidecars -- and byte for byte where a publisher sent it;
+// audio that was made here gets its chapters written into it either way.
 func render(r result) (audio []byte, chapters []timeline.Chapter, vtt string) {
 	line := r.plan.Timeline()
 	cue := r.file.Cue()
 	line.Cue = cue.Seconds()
-	chapters = line.Chapters(plan.Chapters(r.text, r.reply.Chapters))
+	chapters = line.Chapters(r.chapters)
 	audio = r.raw
 	if r.plan.State == "cut" {
 		if cue.Seconds() == 0 {
 			log.Printf("no cue for an episode in format %+v: cut without one", r.file.Format())
 		}
-		audio = append(mp3.ChapterTag(chapters, line.Served(r.file.Seconds())), r.file.Cut(line, cue)...)
+		audio = r.file.Cut(line, cue)
+	}
+	if r.tagged {
+		audio = append(mp3.ChapterTag(chapters, line.Served(r.file.Seconds())), audio...)
 	}
 	return audio, chapters, r.text.VTT(line)
 }

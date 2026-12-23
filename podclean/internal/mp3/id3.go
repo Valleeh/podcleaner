@@ -30,7 +30,7 @@ func ChapterTag(marks []timeline.Chapter, seconds float64) []byte {
 		if i+1 < len(marks) {
 			end = marks[i+1].At
 		}
-		body = append(body, frame("CHAP", chap(ids[i], m.At, end, m.Title))...)
+		body = append(body, frame("CHAP", chap(ids[i], m, end))...)
 	}
 
 	tag := []byte{'I', 'D', '3', 4, 0, 0}
@@ -47,15 +47,28 @@ func toc(ids []string) []byte {
 	return b
 }
 
-func chap(id string, start, end float64, title string) []byte {
+func chap(id string, m timeline.Chapter, end float64) []byte {
 	b := append([]byte(id), 0)
-	b = binary.BigEndian.AppendUint32(b, uint32(start*1000))
+	b = binary.BigEndian.AppendUint32(b, uint32(m.At*1000))
 	b = binary.BigEndian.AppendUint32(b, uint32(end*1000))
 	// Byte offsets are not given: the times are the answer, and an offset that disagreed
 	// with them would be believed by some players over the times.
 	b = binary.BigEndian.AppendUint32(b, 0xFFFFFFFF)
 	b = binary.BigEndian.AppendUint32(b, 0xFFFFFFFF)
-	return append(b, frame("TIT2", append([]byte{0x03}, title...))...) // 0x03: UTF-8
+	b = append(b, frame("TIT2", append([]byte{0x03}, m.Title...))...) // 0x03: UTF-8
+	if m.Picture != nil {
+		b = append(b, frame("APIC", apic(*m.Picture))...)
+	}
+	return b
+}
+
+// apic is a chapter's picture the way the Lage der Nation's files carry theirs, which
+// Overcast is known to show: of type "other", described as a chapter image.
+func apic(p timeline.Picture) []byte {
+	b := append([]byte{0x03}, p.Type...)
+	b = append(b, 0, 0x00)
+	b = append(b, "Chapter Image\x00"...)
+	return append(b, p.Data...)
 }
 
 func frame(id string, body []byte) []byte {

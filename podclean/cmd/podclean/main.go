@@ -14,6 +14,9 @@ import (
 	"podclean/internal/config"
 	"podclean/internal/episode"
 	"podclean/internal/outside"
+	"podclean/internal/source"
+	"podclean/internal/source/publisher"
+	"podclean/internal/source/youtube"
 	"podclean/internal/store"
 	"podclean/internal/web"
 )
@@ -28,6 +31,14 @@ func main() {
 	}
 	server := &web.Server{Episodes: &episode.Orchestrator{
 		Store: files,
+		Sources: source.Sources{
+			&youtube.YouTube{
+				Site:         config.YouTubeURL(),
+				SponsorBlock: config.SponsorBlockURL(),
+				Downloader:   config.Downloader(),
+			},
+			publisher.Publisher{},
+		},
 		Outside: &outside.Client{
 			TranscribeBaseURL: config.TranscribeBaseURL(),
 			LLMBaseURL:        config.LLMBaseURL(),

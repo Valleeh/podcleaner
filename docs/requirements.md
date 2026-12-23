@@ -243,12 +243,37 @@ a chapter mark inside a cut is dropped is *not asserted*.
 
 **38.** A cut episode carries the same marks inside the audio file itself, in the form a
 podcatcher reads from an MP3, so that the two cannot disagree.
-*Not asserted.*
+*Asserted by* `test_a_cut_episode_keeps_the_publishers_chapter_pictures`.
+
+**44.** A cut episode keeps the pictures the publisher's file showed: each chapter carries
+the one that was shown for most of it, and none where none was.
+*Asserted by* `test_a_cut_episode_keeps_the_publishers_chapter_pictures`.
+
+## A YouTube channel
+
+**45.** The address of a channel or a playlist is a feed like any other: its newest videos
+are episodes, under the names and dates they have there. Shorts, live streams and videos
+for paying members are not in a channel's feed.
+*Asserted by* `test_a_channel_is_a_podcast_with_its_sponsors_cut_and_a_picture_per_chapter`;
+what YouTube leaves out of its own list is *not asserted*.
+
+**46.** A video is served as audio with the advertising read out in it cut by the same rules
+as a podcast's. What viewers marked as advertising is a hint, and cuts nothing by itself.
+*Asserted by* `test_a_channel_is_a_podcast_with_its_sponsors_cut_and_a_picture_per_chapter`.
+
+**47.** The chapters of a video are inside the audio file whether or not anything was cut,
+each with a picture from its own stretch of the video where one is worth showing.
+*Asserted by* `test_a_channel_is_a_podcast_with_its_sponsors_cut_and_a_picture_per_chapter` and
+`test_a_video_without_advertising_still_carries_its_chapters`.
+
+**48.** No failure to find a picture costs a listener the episode.
+*Asserted by* `test_a_video_without_advertising_still_carries_its_chapters`.
 
 ## Throughout
 
 **39.** This server talks to the publisher, the transcriber and the model, and to nobody
-else.
+else; for a YouTube feed the publisher is YouTube, and SponsorBlock is asked as well,
+without being told which video it is about.
 *Asserted by* every test, through the check the outside stub makes as it closes.
 
 **40.** Nothing but the first play of an episode a feed has named starts paid work.
@@ -257,7 +282,9 @@ else.
 **42.** A service that downloads episodes to transcribe them is not a listener: nothing is
 fetched or paid for on its behalf. An episode not yet produced, it is sent to the
 publisher's own audio for; one a listener has played, it gets as produced.
+A video has no publisher's audio to be sent to, and is answered as not there yet.
 *Asserted by* `test_a_crawler_that_transcribes_episodes_is_sent_to_the_publisher_and_starts_nothing`.
+For a video: `test_a_crawler_starts_nothing_for_a_video_either`.
 
 ## What has no test yet
 

@@ -62,7 +62,7 @@ def source_digest() -> str:
     for f in sorted((ROOT / "podclean").rglob("*")):
         # .mp3 is the cue the server embeds (internal/mp3/cue): built into the binary, so
         # an image with an old tone is an image built from other sources.
-        if f.is_file() and (f.suffix in (".go", ".mp3") or f.name == "go.mod"):
+        if f.is_file() and (f.suffix in (".go", ".mp3") or f.name in ("go.mod", "Dockerfile")):
             h.update(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  "
                      f"{f.relative_to(ROOT)}\n".encode())
     return h.hexdigest()

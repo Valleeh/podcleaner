@@ -4,8 +4,7 @@
 // Nothing here re-encodes and nothing shells out. A cut is whole frames left out, with a
 // short tone put in where they were -- frames encoded once, offline, and embedded (cue.go)
 // -- so every other byte served is the publisher's own and a replay is byte-identical by
-// construction rather than by caching. The server needs no ffmpeg, which is why it fits
-// on the host at all.
+// construction rather than by caching.
 package mp3
 
 import (

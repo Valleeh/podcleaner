@@ -30,6 +30,7 @@ flowchart LR
 | **Later downloads** | Served from disk, byte-identical, no new API calls. |
 | **Cost** | Transcription and classification through [OpenRouter](https://openrouter.ai): a few cents per episode, rising with length. Every episode is paid for once. |
 | **Audio** | MP3 only. Whole frames are left out, a short beep put in where they were; nothing is re-encoded. |
+| **YouTube** | A channel or a playlist works as a feed too: its videos as audio, sponsor reads cut, a picture from the video for each chapter. |
 | **Chapters and transcript** | Generated in the same pass, adjusted for the removed audio, and written into the MP3 as well. Whether your app shows them depends on the app. |
 
 Episodes are processed **on demand**, when your app asks for them, not when the feed
@@ -43,10 +44,12 @@ served meanwhile.
 ## Get started
 
 You need Docker with Compose, an [OpenRouter](https://openrouter.ai) API key, and an
-address your podcast app can reach. The server is a single Go binary: no database, no
-ffmpeg. It is published as a Docker image for amd64 and arm64, so a Raspberry Pi will do.
+address your podcast app can reach. The server is a single Go binary and no database; the
+image also holds yt-dlp and ffmpeg, which only YouTube feeds use. It is published as a
+Docker image for amd64 and arm64, so a Raspberry Pi will do.
 Audio goes to the transcription API and the transcript to the classification models;
-nothing else leaves the host.
+nothing else leaves the host. (For a [YouTube feed](#youtube), stills go to the model as
+well.)
 
 ### 1. Configure
 
@@ -118,6 +121,29 @@ Paste the second URL into your app's **Add by URL** (or equivalent). The app rea
 feed from PodClean and asks PodClean for the episodes; the first play of each one waits
 for processing. Episodes the app already downloaded under the original subscription stay
 as they are.
+
+### YouTube
+
+A channel or a playlist goes in the same place, in whatever form its address has:
+
+```text
+Channel:         https://www.youtube.com/@example
+Subscribe to:    https://podclean.example.org/rss?feed=https%3A%2F%2Fwww.youtube.com%2F%40example
+```
+
+The feed has the channel's fifteen newest videos, without Shorts, live streams and videos
+for paying members. To get finished live streams, subscribe to the channel's `/streams`
+address as well.
+
+YouTube's own advertising is not in what is downloaded. What is left is what the people in
+the video read out, and that is found and cut as in a podcast; where viewers have marked it
+on [SponsorBlock](https://sponsor.ajay.app), the model is told where to look. YouTube has no
+MP3, so a video's audio is encoded, once. The chapters are written into the file, each with
+a picture that a model chose from stills of that part of the video: a map, a chart or a
+title card rather than a face, where there is one.
+
+When every video starts to fail, YouTube has changed something and the image needs a newer
+yt-dlp: move the version in `podclean/Dockerfile` and build it again.
 
 ## How it works
 
@@ -193,7 +219,8 @@ Smaller things a listener notices:
 * Chapter titles are the model's own and can be wrong about what a passage is called; the
   times are arithmetic. Where a mark fell inside a cut, the stretch after the join carries
   the previous chapter's title.
-* A cut episode carries no cover art. An episode served whole keeps the publisher's file
+* A cut episode keeps the pictures of the publisher's chapters, but not the file's cover
+  art. An episode served whole keeps the publisher's file
   as it was.
 
 ### When no cut is made

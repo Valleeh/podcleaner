@@ -27,7 +27,8 @@ What this suite requires:
   body over its own limit and a full-length episode is several times it;
 * answering ``/rss``, ``/podcast``, ``/chapters`` and ``/transcript``.
 
-That is nine environment variables, one command and four routes.  A path the server asks
+That is nine environment variables, one command and four routes; three more variables, for
+YouTube, are described in ``test_youtube.py``.  A path the server asks
 for that no test described is answered 404 and recorded, so reaching for something this
 suite does not know about says so by name rather than hanging: see
 :meth:`Outside.unknown_paths`.

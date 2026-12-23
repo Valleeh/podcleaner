@@ -1,4 +1,4 @@
-// Package config is the ten environment variables, read at use.
+// Package config is the environment variables, read at use.
 //
 // There is no configuration file and no struct passed around: a value is read when it is
 // wanted, so that a deployment changes by restarting with a different environment and by
@@ -34,6 +34,16 @@ func LLMBaseURL() string { return env("PODCLEANER_LLM_BASE_URL", "https://openro
 func TranscribeBaseURL() string {
 	return env("PODCLEANER_TRANSCRIBE_BASE_URL", "https://openrouter.ai/api/v1")
 }
+
+// YouTubeURL and SponsorBlockURL are the two a YouTube feed is read with, and Downloader the
+// program that fetches a video: settings so that the suite can stand in for all three.
+func YouTubeURL() string { return env("PODCLEANER_YOUTUBE_URL", "https://www.youtube.com") }
+
+func SponsorBlockURL() string {
+	return env("PODCLEANER_SPONSORBLOCK_URL", "https://sponsor.ajay.app")
+}
+
+func Downloader() string { return env("PODCLEANER_YTDLP", "yt-dlp") }
 
 // APIKey is the bearer token for both endpoints above. They are one account.
 func APIKey() string { return os.Getenv("PODCLEANER_LLM_API_KEY") }
